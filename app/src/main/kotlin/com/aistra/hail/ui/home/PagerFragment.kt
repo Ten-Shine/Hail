@@ -13,6 +13,7 @@ import androidx.core.view.MenuProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aistra.hail.HailApp.Companion.app
@@ -90,7 +91,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                     }
                 }
             })
-            applyDefaultInsetter { paddingRelative(isRtl, bottom = isLandscape) }
+            applyDefaultInsetter { paddingRelative(isRtl, bottom = true) }
 
         }
 
@@ -576,6 +577,8 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
 
             R.id.action_export_current -> exportToClipboard(pagerAdapter.currentList)
             R.id.action_export_all -> exportToClipboard(HailData.checkedList)
+            R.id.action_select_apps -> findNavController().navigate(R.id.nav_apps)
+            R.id.action_settings -> findNavController().navigate(R.id.nav_settings)
         }
         return false
     }

@@ -12,6 +12,7 @@ import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.fragment.findNavController
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -52,8 +53,8 @@ class SettingsFragment : PreferenceFragmentCompat(), Preference.OnPreferenceChan
         val recyclerView = view.findViewById<RecyclerView>(R.id.recycler_view)
 
         recyclerView.applyDefaultInsetter {
-            paddingRelative(isRtl, bottom = isLandscape)
-            marginRelative(isRtl, start = !isLandscape, end = true)
+            paddingRelative(isRtl, bottom = true)
+            marginRelative(isRtl, start = true, end = true)
         }
         return view
     }
@@ -96,6 +97,10 @@ class SettingsFragment : PreferenceFragmentCompat(), Preference.OnPreferenceChan
         findPreference<Preference>("clear_dynamic_shortcuts")?.setOnPreferenceClickListener {
             HShortcuts.removeAllDynamicShortcuts()
             HShortcuts.addDynamicShortcutAction(HailData.dynamicShortcutAction)
+            true
+        }
+        findPreference<Preference>("about")?.setOnPreferenceClickListener {
+            findNavController().navigate(R.id.nav_about)
             true
         }
     }

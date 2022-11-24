@@ -45,8 +45,8 @@ class AboutFragment : MainFragment(), View.OnClickListener {
         binding.actionLicenses.setOnClickListener(this)
 
         binding.scrollView.applyDefaultInsetter {
-            paddingRelative(isRtl, bottom = isLandscape)
-            marginRelative(isRtl, start = !isLandscape, end = true)
+            paddingRelative(isRtl, bottom = true)
+            marginRelative(isRtl, start = true, end = true)
         }
 
         return binding.root
