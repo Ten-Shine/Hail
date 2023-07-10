@@ -91,4 +91,5 @@ dependencies {
     implementation("org.apache.commons:commons-text:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+    compileOnly("de.robv.android.xposed:api:82")
 }
