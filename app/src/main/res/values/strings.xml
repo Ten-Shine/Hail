@@ -70,6 +70,7 @@
     <string name="sort_name">Name</string>
     <string name="sort_install">First install</string>
     <string name="sort_update">Last update</string>
+    <string name="sort_checked">Checked app</string>
     <string name="title_donate">Thank you!</string>
     <string name="donate_alipay">Alipay</string>
     <string name="donate_wechat">WeChat Pay</string>

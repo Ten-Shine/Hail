@@ -33,6 +33,7 @@ object HailData {
     const val SORT_NAME = "name"
     const val SORT_INSTALL = "install"
     const val SORT_UPDATE = "update"
+    const val SORT_CHECKED = "checked"
     const val FILTER_USER_APPS = "filter_user_apps"
     const val FILTER_SYSTEM_APPS = "filter_system_apps"
     const val FILTER_FROZEN_APPS = "filter_frozen_apps"
@@ -123,6 +124,7 @@ object HailData {
 
     private val sp = PreferenceManager.getDefaultSharedPreferences(app)
     val sortBy get() = sp.getString(SORT_BY, SORT_NAME)
+    val sortByChecked get() = sp.getBoolean(SORT_CHECKED, true)
     val filterUserApps get() = sp.getBoolean(FILTER_USER_APPS, true)
     val filterSystemApps get() = sp.getBoolean(FILTER_SYSTEM_APPS, false)
     val filterFrozenApps get() = sp.getBoolean(FILTER_FROZEN_APPS, true)
@@ -212,7 +214,13 @@ object HailData {
         })
     }
 
-    fun changeAppsSort(sort: String) = sp.edit().putString(SORT_BY, sort).apply()
+    fun changeAppsSort(sort: String) {
+        if (sort == SORT_CHECKED)
+            sp.edit().putBoolean(SORT_CHECKED, !sortByChecked).apply()
+        else
+            sp.edit().putString(SORT_BY, sort).apply()
+    }
 
-    fun changeAppsFilter(filter: String, enabled: Boolean) = sp.edit().putBoolean(filter, enabled).apply()
+    fun changeAppsFilter(filter: String, enabled: Boolean) =
+        sp.edit().putBoolean(filter, enabled).apply()
 }
