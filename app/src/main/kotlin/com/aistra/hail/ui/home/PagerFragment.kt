@@ -131,7 +131,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
     }
 
     private fun updateCurrentList() = HailData.checkedList.filter {
-        if (query.isEmpty()) it.tagId == tag.second
+        if (query.isEmpty()) tag.second in it.tagIdList
         else ((HailData.nineKeySearch && NineKeySearch.search(
             query, it.packageName, it.name.toString()
         )) || FuzzySearch.search(it.packageName, query) || FuzzySearch.search(
@@ -237,21 +237,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                         }.setNegativeButton(android.R.string.cancel, null).show()
                 }
 
-                6 -> {
-                    val checked = HailData.tags.indexOfFirst { it.second == info.tagId }
-                    MaterialAlertDialogBuilder(activity).setTitle(R.string.action_tag_set).setSingleChoiceItems(
-                        HailData.tags.map { it.first }.toTypedArray(), checked
-                    ) { dialog, index ->
-                        if (info.tagId != HailData.tags[index].second) {
-                            info.tagId = HailData.tags[index].second
-                            HailData.saveApps()
-                            updateCurrentList()
-                        }
-                        dialog.dismiss()
-                    }.setNeutralButton(R.string.action_tag_add) { _, _ ->
-                        showAddTagDialog(listOf(info))
-                    }.setNegativeButton(android.R.string.cancel, null).show()
-                }
+                6 -> showSetTagDialog(listOf(info))
 
                 7 -> if (tabs.tabCount > 1) MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.action_unfreeze_tag)
                     .setItems(HailData.tags.map { it.first }.toTypedArray()) { _, index ->
@@ -342,21 +328,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                         }.setNegativeButton(android.R.string.cancel, null).show()
                 }
 
-                3 -> {
-                    val checked =
-                        if (selectedList.all { it.tagId == selectedList[0].tagId }) HailData.tags.indexOfFirst { it.second == selectedList[0].tagId } else -1
-                    MaterialAlertDialogBuilder(activity).setTitle(R.string.action_tag_set)
-                        .setSingleChoiceItems(
-                            HailData.tags.map { it.first }.toTypedArray(), checked
-                        ) { dialog, index ->
-                            selectedList.forEach { it.tagId = HailData.tags[index].second }
-                            HailData.saveApps()
-                            deselect()
-                            dialog.dismiss()
-                        }.setNeutralButton(R.string.action_tag_add) { _, _ ->
-                            showAddTagDialog(selectedList)
-                        }.setNegativeButton(android.R.string.cancel, null).show()
-                }
+                3 -> showSetTagDialog(selectedList)
 
                 4 -> {
                     exportToClipboard(selectedList)
@@ -428,6 +400,37 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
         }
     }
 
+    private fun showSetTagDialog(appList: List<AppInfo>) {
+        val checked = BooleanArray(HailData.tags.size,
+            if (appList.all { it.tagIdList == appList[0].tagIdList }) { index ->
+                HailData.tags[index].second in appList[0].tagIdList
+            } else { _ -> false }
+        )
+        MaterialAlertDialogBuilder(activity).setTitle(R.string.action_tag_set)
+            .setMultiChoiceItems(
+                HailData.tags.map { it.first }.toTypedArray(), checked
+            ) { _, index, isChecked ->
+                checked[index] = isChecked
+            }.setNeutralButton(R.string.action_tag_add) { _, _ ->
+                showAddTagDialog(appList)
+            }.setPositiveButton(android.R.string.ok) { _, _ ->
+                val newTagId = checked.toMutableList().mapIndexedNotNull { index, isChecked ->
+                    if (isChecked) HailData.tags[index].second else null
+                }
+                if (newTagId.isEmpty()) appList.forEach {
+                    HailData.removeCheckedApp(it.packageName, false)
+                } else appList.forEach {
+                    if (it.tagIdList != newTagId) {
+                        it.tagIdList.clear()
+                        it.tagIdList.addAll(newTagId)
+                    }
+                }
+                HailData.saveApps()
+                if (multiselect && appList == selectedList) deselect()
+                else updateCurrentList()
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
     private fun showAddTagDialog(list: List<AppInfo>) {
         val binding = DialogInputBinding.inflate(layoutInflater)
         binding.inputLayout.setHint(R.string.tag)
@@ -435,16 +438,19 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
             .setView(binding.root).setPositiveButton(android.R.string.ok) { _, _ ->
                 val tagName = binding.editText.text.toString()
                 val tagId = tagName.hashCode()
-                if (HailData.tags.any { it.first == tagName || it.second == tagId }) return@setPositiveButton
+                if (HailData.tags.any { it.first == tagName || it.second == tagId }) {
+                    showSetTagDialog(list)
+                    return@setPositiveButton
+                }
                 HailData.tags.add(tagName to tagId)
-                list.forEach { it.tagId = tagId }
                 adapter.notifyItemInserted(adapter.itemCount - 1)
                 if (query.isEmpty() && tabs.tabCount == 2) tabs.isVisible = true
-                if (list == selectedList) deselect(false)
-                tabs.selectTab(tabs.getTabAt(tabs.tabCount - 1))
                 HailData.saveApps()
                 HailData.saveTags()
-            }.setNegativeButton(android.R.string.cancel, null).show()
+                showSetTagDialog(list)
+            }.setNegativeButton(android.R.string.cancel) { _, _ ->
+                showSetTagDialog(list)
+            }.show()
     }
 
     private fun showChangeTagDialog() {
@@ -459,18 +465,26 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                 val tagId = tagName.hashCode()
                 if (HailData.tags.any { it.first == tagName || it.second == tagId }) return@setPositiveButton
                 val position = tabs.selectedTabPosition
+                val originTagId = HailData.tags[position].second
                 val defaultTab = position == 0
                 HailData.tags.run {
                     removeAt(position)
                     add(position, tagName to if (defaultTab) 0 else tagId)
                 }
-                if (!defaultTab) pagerAdapter.currentList.forEach { it.tagId = tagId }
+                if (!defaultTab) {
+                    pagerAdapter.currentList.filter { it.tagIdList.contains(originTagId) }.forEach {
+                        it.tagIdList[it.tagIdList.indexOf(originTagId)] = tagId
+                    }
+                }
                 adapter.notifyItemChanged(position)
                 HailData.saveApps()
                 HailData.saveTags()
             }.setNeutralButton(R.string.action_tag_remove) { _, _ ->
                 val position = tabs.selectedTabPosition
-                pagerAdapter.currentList.forEach { it.tagId = 0 }
+                pagerAdapter.currentList.forEach {
+                    it.tagIdList.remove(HailData.tags[position].second)
+                    if (it.tagIdList.isEmpty()) HailData.checkedList.remove(it)
+                }
                 tabs.selectTab(tabs.getTabAt(0))
                 HailData.tags.removeAt(position)
                 adapter.notifyItemRemoved(position)
@@ -503,7 +517,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
         for (index in 0 until json.length()) {
             val pkg = json.getString(index)
             if (HPackages.getApplicationInfoOrNull(pkg) != null && !HailData.isChecked(pkg)) {
-                HailData.addCheckedApp(pkg, false, tag.second)
+                HailData.addCheckedApp(pkg, false, mutableListOf(tag.second))
                 i++
             }
         }
@@ -517,7 +531,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
     private suspend fun importFrozenApp() = withContext(Dispatchers.IO) {
         HPackages.getInstalledApplications().map { it.packageName }
             .filter { AppManager.isAppFrozen(it) && !HailData.isChecked(it) }
-            .onEach { HailData.addCheckedApp(it, false, tag.second) }.size
+            .onEach { HailData.addCheckedApp(it, false, mutableListOf(tag.second)) }.size
     }
 
     private fun removeCheckedApp(packageName: String, saveApps: Boolean = true) {

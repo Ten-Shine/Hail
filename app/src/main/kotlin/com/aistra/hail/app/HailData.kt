@@ -73,6 +73,7 @@ object HailData {
     const val SORT_CHECKED = "checked"
     private const val KEY_ID = "id"
     const val KEY_TAG = "tag"
+    private const val KEY_TAGS = "tags"
     private const val KEY_PINNED = "pinned"
     private const val KEY_WHITELISTED = "whitelisted"
     private const val KEY_WORKING_MODE = "working_mode"
@@ -128,12 +129,18 @@ object HailData {
         mutableListOf<AppInfo>().apply {
             runCatching {
                 val json = JSONArray(HFiles.read(appsPath))
-                for (i in 0 until json.length()) {
+                for (i in 0..<json.length()) {
                     add(with(json.getJSONObject(i)) {
+                        val tagIdList = optJSONArray(KEY_TAGS)?.let {
+                            mutableListOf<Int>().apply {
+                                for (tagIdIndex in 0 until it.length())
+                                    add(it.getInt(tagIdIndex))
+                            }
+                        } ?: mutableListOf(optInt(KEY_TAG))
                         AppInfo(
                             getString(KEY_PACKAGE),
                             optBoolean(KEY_PINNED),
-                            optInt(KEY_TAG),
+                            tagIdList,
                             optBoolean(KEY_WHITELISTED),
                             optString(KEY_WORKING_MODE, MODE_DEFAULT)
                         )
@@ -145,7 +152,11 @@ object HailData {
 
     fun isChecked(packageName: String): Boolean = checkedList.any { it.packageName == packageName }
 
-    fun addCheckedApp(packageName: String, saveApps: Boolean = true, tagId: Int = 0) {
+    fun addCheckedApp(
+        packageName: String,
+        saveApps: Boolean = true,
+        tagId: MutableList<Int> = mutableListOf(0)
+    ) {
         checkedList.add(AppInfo(packageName, false, tagId, false, MODE_DEFAULT))
         if (saveApps) saveApps()
     }
@@ -160,7 +171,8 @@ object HailData {
         HFiles.write(appsPath, JSONArray().run {
             checkedList.forEach {
                 put(
-                    JSONObject().put(KEY_PACKAGE, it.packageName).put(KEY_PINNED, it.pinned).put(KEY_TAG, it.tagId)
+                    JSONObject().put(KEY_PACKAGE, it.packageName).put(KEY_PINNED, it.pinned)
+                        .put(KEY_TAG, it.tagIdList[0]).put(KEY_TAGS, JSONArray(it.tagIdList))
                         .put(KEY_WHITELISTED, it.whitelisted).put(KEY_WORKING_MODE, it.workingMode)
                 )
             }
