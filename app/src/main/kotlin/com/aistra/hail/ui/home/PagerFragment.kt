@@ -38,7 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
-class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAdapter.OnItemLongClickListener,
+class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
+    PagerAdapter.OnItemLongClickListener,
     MenuProvider {
     private var query: String = String()
     private var _binding: FragmentPagerBinding? = null
@@ -153,7 +154,8 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
     override fun onItemClick(info: AppInfo) {
         if (info.applicationInfo == null) {
             Snackbar.make(activity.fab, R.string.app_not_installed, Snackbar.LENGTH_LONG)
-                .setAction(R.string.action_remove_home) { removeCheckedApp(info.packageName) }.show()
+                .setAction(R.string.action_remove_home) { removeCheckedApp(info.packageName) }
+                .show()
             return
         }
         if (multiselect) {
@@ -169,7 +171,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
     override fun onItemLongClick(info: AppInfo): Boolean {
         info.applicationInfo ?: return false
 
-        if (info in selectedList) {
+        if (info in selectedList && selectedList.size > 1) {
             val actions = resources.getStringArray(R.array.home_action_entries).filter {
                 it != getString(R.string.action_launch) && it != getString(R.string.action_deferred_task) && it != getString(
                     R.string.action_pin
@@ -204,11 +206,23 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
         }.toTypedArray()
         MaterialAlertDialogBuilder(activity).setTitle(info.name).setItems(actions) { _, which ->
             onSingleAppAction(info, actions[which])
-        }.setNeutralButton(R.string.action_details) { _, _ ->
-            HUI.startActivity(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS, HPackages.packageUri(pkg)
-            )
-        }.setNegativeButton(android.R.string.cancel, null).show()
+        }.apply {
+            if (multiselect) {
+                setNeutralButton(R.string.action_select_all) { _, _ ->
+                    selectedList.addAll(pagerAdapter.currentList.filterNot { it in selectedList })
+                    updateCurrentList()
+                    updateBarTitle()
+                }.setNegativeButton(R.string.action_deselect) { _, _ ->
+                    deselect()
+                }
+            } else {
+                setNeutralButton(R.string.action_details) { _, _ ->
+                    HUI.startActivity(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS, HPackages.packageUri(pkg)
+                    )
+                }.setNegativeButton(android.R.string.cancel, null)
+            }
+        }.show()
         return true
     }
 
@@ -220,6 +234,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
     }
 
     private fun onSingleAppAction(info: AppInfo, action: String) {
+        var takeDeselect = false
         val pkg = info.packageName
         val frozen = AppManager.isAppFrozen(pkg)
         resources.apply {
@@ -230,6 +245,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                 getString(R.string.action_unfreeze) -> setListFrozen(!frozen, listOf(info))
 
                 getString(R.string.action_deferred_task) -> {
+                    takeDeselect = true
                     val values = getIntArray(R.array.deferred_task_values)
                     val entries = arrayOfNulls<String>(values.size)
                     values.forEachIndexed { i, it ->
@@ -240,9 +256,14 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                             HWork.setDeferredFrozen(pkg, !frozen, values[i].toLong())
                             Snackbar.make(
                                 activity.fab, getQuantityString(
-                                    R.plurals.msg_deferred_task, values[i], values[i], getString(if (frozen) R.string.action_unfreeze else R.string.action_freeze), info.name
+                                    R.plurals.msg_deferred_task,
+                                    values[i],
+                                    values[i],
+                                    getString(if (frozen) R.string.action_unfreeze else R.string.action_freeze),
+                                    info.name
                                 ), Snackbar.LENGTH_INDEFINITE
                             ).setAction(R.string.action_undo) { HWork.cancelWork(pkg) }.show()
+                            if (listOf(info) == selectedList) deselect()
                         }.setNegativeButton(android.R.string.cancel, null).show()
                 }
 
@@ -262,6 +283,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                 }
 
                 getString(R.string.action_working_mode) -> {
+                    takeDeselect = true
                     val defaultString =
                         HailData.workingModeText(HailData.MODE_DEFAULT)
                     var selection = getStringArray(R.array.working_mode_values)
@@ -279,31 +301,46 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                             info.workingMode =
                                 getStringArray(R.array.working_mode_values)[selection]
                             HailData.saveApps()
+                            if (listOf(info) == selectedList) deselect()
                         }.setNegativeButton(android.R.string.cancel, null).show()
                 }
 
-                getString(R.string.action_tag_set) -> showSetTagDialog(listOf(info))
+                getString(R.string.action_tag_set) -> {
+                    takeDeselect = true
+                    showSetTagDialog(listOf(info))
+                }
 
-                getString(R.string.action_add_pin_shortcut) -> if (tabs.tabCount > 1) MaterialAlertDialogBuilder(
-                    requireActivity()
-                ).setTitle(R.string.action_unfreeze_tag)
-                    .setItems(HailData.tags.map { it.first }.toTypedArray()) { _, index ->
-                        HShortcuts.addPinShortcut(
-                            info,
-                            pkg,
-                            info.name,
-                            HailApi.getIntentForPackage(HailApi.ACTION_LAUNCH, pkg).addTag(HailData.tags[index].first)
-                        )
-                    }.setPositiveButton(R.string.action_skip) { _, _ ->
-                        HShortcuts.addPinShortcut(
-                            info, pkg, info.name, HailApi.getIntentForPackage(HailApi.ACTION_LAUNCH, pkg)
-                        )
-                    }.setNegativeButton(android.R.string.cancel, null).show()
-                else HShortcuts.addPinShortcut(
+                getString(R.string.action_add_pin_shortcut) -> if (tabs.tabCount > 1) {
+                    takeDeselect = true
+                    MaterialAlertDialogBuilder(
+                        requireActivity()
+                    ).setTitle(R.string.action_unfreeze_tag)
+                        .setItems(HailData.tags.map { it.first }.toTypedArray()) { _, index ->
+                            HShortcuts.addPinShortcut(
+                                info,
+                                pkg,
+                                info.name,
+                                HailApi.getIntentForPackage(HailApi.ACTION_LAUNCH, pkg)
+                                    .addTag(HailData.tags[index].first)
+                            )
+                            if (listOf(info) == selectedList) deselect()
+                        }.setPositiveButton(R.string.action_skip) { _, _ ->
+                            HShortcuts.addPinShortcut(
+                                info,
+                                pkg,
+                                info.name,
+                                HailApi.getIntentForPackage(HailApi.ACTION_LAUNCH, pkg)
+                            )
+                            if (listOf(info) == selectedList) deselect()
+                        }.setNegativeButton(android.R.string.cancel, null).show()
+                } else HShortcuts.addPinShortcut(
                     info, pkg, info.name, HailApi.getIntentForPackage(HailApi.ACTION_LAUNCH, pkg)
                 )
 
-                getString(R.string.action_export_clipboard) -> exportToClipboard(listOf(info))
+                getString(R.string.action_export_clipboard)
+
+                -> exportToClipboard(listOf(info))
+
                 getString(R.string.action_remove_home) -> removeCheckedApp(pkg)
                 getString(R.string.action_unfreeze_remove_home) -> {
                     setListFrozen(false, listOf(info), false)
@@ -311,6 +348,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                 }
             }
         }
+        if (!takeDeselect && listOf(info) == selectedList) deselect()
     }
 
     private fun onMultiAppsAction(list: List<AppInfo>, action: String) {
@@ -442,7 +480,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                     }
                 }
                 HailData.saveApps()
-                if (multiselect && appList == selectedList) deselect()
+                if (appList == selectedList) deselect()
                 else updateCurrentList()
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -573,12 +611,16 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                 } else deselect()
             }
 
-            R.id.action_freeze_current -> setListFrozen(true, pagerAdapter.currentList.filterNot { it.whitelisted })
+            R.id.action_freeze_current -> setListFrozen(
+                true,
+                pagerAdapter.currentList.filterNot { it.whitelisted })
 
             R.id.action_unfreeze_current -> setListFrozen(false, pagerAdapter.currentList)
             R.id.action_freeze_all -> setListFrozen(true)
             R.id.action_unfreeze_all -> setListFrozen(false)
-            R.id.action_freeze_non_whitelisted -> setListFrozen(true, HailData.checkedList.filterNot { it.whitelisted })
+            R.id.action_freeze_non_whitelisted -> setListFrozen(
+                true,
+                HailData.checkedList.filterNot { it.whitelisted })
 
             R.id.action_import_clipboard -> importFromClipboard()
             R.id.action_import_frozen -> lifecycleScope.launch {
@@ -602,7 +644,8 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
         inflater.inflate(R.menu.menu_home, menu)
         val searchView = menu.findItem(R.id.action_search).actionView as SearchView
         if (HailData.nineKeySearch) {
-            val editText = searchView.findViewById<EditText>(androidx.appcompat.R.id.search_src_text)
+            val editText =
+                searchView.findViewById<EditText>(androidx.appcompat.R.id.search_src_text)
             editText.inputType = InputType.TYPE_CLASS_PHONE
         }
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
