@@ -6,4 +6,5 @@
     <dimen name="control_padding">8dp</dimen>
     <dimen name="dialog_padding">24dp</dimen>
     <dimen name="app_icon_size">64dp</dimen>
+    <dimen name="bottom_sheet_peek_height">125dp</dimen>
 </resources>

@@ -1,13 +1,13 @@
 package com.aistra.hail.ui.home
 
 import android.os.Bundle
-import android.provider.Settings
 import android.text.InputType
 import android.view.*
 import android.widget.EditText
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.widget.SearchView
-import androidx.appcompat.widget.Toolbar
 import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
 import androidx.core.view.isVisible
@@ -29,6 +29,7 @@ import com.aistra.hail.extensions.*
 import com.aistra.hail.ui.main.MainFragment
 import com.aistra.hail.utils.*
 import com.aistra.hail.work.HWork
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -47,7 +48,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
     private lateinit var pagerAdapter: PagerAdapter
     private var multiselect: Boolean
         set(value) {
-            onBackPressedCallback.isEnabled = if (value) true else false
+            onBackPressedCallback.isEnabled = value
             (parentFragment as HomeFragment).multiselect = value
         }
         get() = (parentFragment as HomeFragment).multiselect
@@ -57,9 +58,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
     private val tag: Pair<String, Int> get() = HailData.tags[tabs.selectedTabPosition]
     private val onBackPressedCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            activity.appbar.findViewById<Toolbar>(R.id.toolbar)?.run {
-                menu.performIdentifierAction(R.id.action_multiselect, 0)
-            }
+            deselect()
         }
     }
 
@@ -84,11 +83,12 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                     super.onScrollStateChanged(recyclerView, newState)
                     when (newState) {
-                        RecyclerView.SCROLL_STATE_IDLE -> activity.fab.run {
-                            postDelayed({ if (tag == true) show() }, 1000)
+                        RecyclerView.SCROLL_STATE_DRAGGING -> {
+                            if (selectedList.isNotEmpty()) {
+                                BottomSheetBehavior.from(activity.bottomSheet).state =
+                                    BottomSheetBehavior.STATE_COLLAPSED
+                            }
                         }
-
-                        RecyclerView.SCROLL_STATE_DRAGGING -> activity.fab.hide()
                     }
                 }
             })
@@ -151,6 +151,59 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
             else getString(R.string.app_name)
     }
 
+    private fun updateBottomSheet() {
+        val bottomSheet = activity.bottomSheet
+        val bottomSheetBehavior = BottomSheetBehavior.from(bottomSheet)
+
+        if (!multiselect) {
+            bottomSheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
+            return
+        }
+
+        val actions: Array<String>
+        if (selectedList.size == 1) {
+            val info = selectedList[0]
+            val pkg = info.packageName
+            val frozen = AppManager.isAppFrozen(pkg)
+            actions = resources.getStringArray(R.array.home_action_entries).filter {
+                (it != getString(R.string.action_freeze) || !frozen) && (it != getString(R.string.action_unfreeze) || frozen) && (it != getString(
+                    R.string.action_pin
+                ) || !info.pinned) && (it != getString(R.string.action_unpin) || info.pinned) && (it != getString(
+                    R.string.action_whitelist
+                ) || !info.whitelisted) && (it != getString(R.string.action_remove_whitelist) || info.whitelisted) && (it != getString(
+                    R.string.action_unfreeze_remove_home
+                ) || frozen)
+            }.toTypedArray()
+        } else {
+            actions = resources.getStringArray(R.array.home_action_entries).filter {
+                it != getString(R.string.action_launch) && it != getString(R.string.action_deferred_task) && it != getString(
+                    R.string.action_pin
+                ) && it != getString(R.string.action_unpin) && it != getString(R.string.action_add_pin_shortcut) && it != getString(
+                    R.string.action_whitelist
+                ) && it != getString(R.string.action_remove_whitelist)
+            }.toTypedArray()
+        }
+
+        val listView: ListView = bottomSheet.findViewById(R.id.bottom_sheet_list)
+        listView.adapter =
+            ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, actions)
+
+        listView.setOnItemClickListener { _, _, which, _ ->
+            if (selectedList.size == 1)
+                onSingleAppAction(selectedList[0], actions[which])
+            else
+                onMultiAppsAction(selectedList, actions[which])
+        }
+
+        if (bottomSheetBehavior.state == BottomSheetBehavior.STATE_HIDDEN) {
+            if (selectedList.size == 1) {
+                bottomSheetBehavior.state = BottomSheetBehavior.STATE_EXPANDED
+            } else {
+                bottomSheetBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
+            }
+        }
+    }
+
     override fun onItemClick(info: AppInfo) {
         if (info.applicationInfo == null) {
             Snackbar.make(activity.fab, R.string.app_not_installed, Snackbar.LENGTH_LONG)
@@ -161,8 +214,10 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
         if (multiselect) {
             if (info in selectedList) selectedList.remove(info)
             else selectedList.add(info)
+            if (selectedList.isEmpty()) multiselect = false
             updateCurrentList()
             updateBarTitle()
+            updateBottomSheet()
             return
         }
         launchApp(info.packageName, info.workingMode)
@@ -171,66 +226,22 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
     override fun onItemLongClick(info: AppInfo): Boolean {
         info.applicationInfo ?: return false
 
-        if (info in selectedList && selectedList.size > 1) {
-            val actions = resources.getStringArray(R.array.home_action_entries).filter {
-                it != getString(R.string.action_launch) && it != getString(R.string.action_deferred_task) && it != getString(
-                    R.string.action_pin
-                ) && it != getString(R.string.action_unpin) && it != getString(R.string.action_add_pin_shortcut) && it != getString(
-                    R.string.action_whitelist
-                ) && it != getString(R.string.action_remove_whitelist)
-            }.toTypedArray()
-            MaterialAlertDialogBuilder(activity).setTitle(
-                getString(R.string.msg_selected, selectedList.size.toString())
-            ).setItems(actions) { _, which ->
-                onMultiAppsAction(selectedList, actions[which])
-            }.setNegativeButton(R.string.action_deselect) { _, _ ->
-                deselect()
-            }.setNeutralButton(R.string.action_select_all) { _, _ ->
-                selectedList.addAll(pagerAdapter.currentList.filterNot { it in selectedList })
-                updateCurrentList()
-                updateBarTitle()
-            }.show()
-            return true
-        }
-
-        val pkg = info.packageName
-        val frozen = AppManager.isAppFrozen(pkg)
-        val actions = resources.getStringArray(R.array.home_action_entries).filter {
-            (it != getString(R.string.action_freeze) || !frozen) && (it != getString(R.string.action_unfreeze) || frozen) && (it != getString(
-                R.string.action_pin
-            ) || !info.pinned) && (it != getString(R.string.action_unpin) || info.pinned) && (it != getString(
-                R.string.action_whitelist
-            ) || !info.whitelisted) && (it != getString(R.string.action_remove_whitelist) || info.whitelisted) && (it != getString(
-                R.string.action_unfreeze_remove_home
-            ) || frozen)
-        }.toTypedArray()
-        MaterialAlertDialogBuilder(activity).setTitle(info.name).setItems(actions) { _, which ->
-            onSingleAppAction(info, actions[which])
-        }.apply {
-            if (multiselect) {
-                setNeutralButton(R.string.action_select_all) { _, _ ->
-                    selectedList.addAll(pagerAdapter.currentList.filterNot { it in selectedList })
-                    updateCurrentList()
-                    updateBarTitle()
-                }.setNegativeButton(R.string.action_deselect) { _, _ ->
-                    deselect()
-                }
-            } else {
-                setNeutralButton(R.string.action_details) { _, _ ->
-                    HUI.startActivity(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS, HPackages.packageUri(pkg)
-                    )
-                }.setNegativeButton(android.R.string.cancel, null)
-            }
-        }.show()
+        if (info in selectedList) selectedList.remove(info)
+        else selectedList.add(info)
+        multiselect = selectedList.isNotEmpty()
+        updateCurrentList()
+        updateBarTitle()
+        updateBottomSheet()
         return true
     }
 
     private fun deselect(update: Boolean = true) {
+        multiselect = false
         selectedList.clear()
         if (!update) return
         updateCurrentList()
         updateBarTitle()
+        updateBottomSheet()
     }
 
     private fun onSingleAppAction(info: AppInfo, action: String) {
@@ -602,15 +613,6 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.action_multiselect -> {
-                multiselect = !multiselect
-                item.updateIcon()
-                if (multiselect) {
-                    updateBarTitle()
-                    HUI.showToast(R.string.tap_to_select)
-                } else deselect()
-            }
-
             R.id.action_freeze_current -> setListFrozen(
                 true,
                 pagerAdapter.currentList.filterNot { it.whitelisted })
@@ -661,7 +663,6 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
 
             override fun onQueryTextSubmit(query: String): Boolean = true
         })
-        menu.findItem(R.id.action_multiselect).updateIcon()
     }
 
     override fun onDestroyView() {
