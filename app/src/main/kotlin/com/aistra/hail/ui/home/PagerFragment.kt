@@ -148,7 +148,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
             updateBarTitle()
             return
         }
-        launchApp(info.packageName)
+        launchApp(info.packageName, info.workingMode)
     }
 
     override fun onItemLongClick(info: AppInfo): Boolean {
@@ -170,7 +170,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
             }.toTypedArray()
         ) { _, which ->
             when (which) {
-                0 -> launchApp(pkg)
+                0 -> launchApp(pkg, info.workingMode)
                 1 -> setListFrozen(!frozen, listOf(info))
                 2 -> {
                     val values = resources.getIntArray(R.array.deferred_task_values)
@@ -203,6 +203,27 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                 }
 
                 5 -> {
+                    val defaultString =
+                        HailData.workingModeText(HailData.MODE_DEFAULT)
+                    var selection = resources.getStringArray(R.array.working_mode_values)
+                        .indexOf(info.workingMode)
+                    MaterialAlertDialogBuilder(activity).setTitle(R.string.working_mode)
+                        .setSingleChoiceItems(
+                            resources.getStringArray(R.array.working_mode_entries)
+                                .mapIndexed { index, s ->
+                                    if (index == 0) defaultString
+                                    else s
+                                }.toTypedArray(), selection
+                        ) { _, index ->
+                            selection = index
+                        }.setPositiveButton(android.R.string.ok) { _, _ ->
+                            info.workingMode =
+                                resources.getStringArray(R.array.working_mode_values)[selection]
+                            HailData.saveApps()
+                        }.setNegativeButton(android.R.string.cancel, null).show()
+                }
+
+                6 -> {
                     val checked = HailData.tags.indexOfFirst { it.second == info.tagId }
                     MaterialAlertDialogBuilder(activity).setTitle(R.string.action_tag_set).setSingleChoiceItems(
                         HailData.tags.map { it.first }.toTypedArray(), checked
@@ -218,7 +239,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                     }.setNegativeButton(android.R.string.cancel, null).show()
                 }
 
-                6 -> if (tabs.tabCount > 1) MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.action_unfreeze_tag)
+                7 -> if (tabs.tabCount > 1) MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.action_unfreeze_tag)
                     .setItems(HailData.tags.map { it.first }.toTypedArray()) { _, index ->
                         HShortcuts.addPinShortcut(
                             info,
@@ -235,9 +256,9 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                     info, pkg, info.name, HailApi.getIntentForPackage(HailApi.ACTION_LAUNCH, pkg)
                 )
 
-                7 -> exportToClipboard(listOf(info))
-                8 -> removeCheckedApp(pkg)
-                9 -> {
+                8 -> exportToClipboard(listOf(info))
+                9 -> removeCheckedApp(pkg)
+                10 -> {
                     setListFrozen(false, listOf(info), false)
                     if (!AppManager.isAppFrozen(pkg)) removeCheckedApp(pkg)
                 }
@@ -282,32 +303,59 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
                 }
 
                 2 -> {
-                    val checked =
-                        if (selectedList.all { it.tagId == selectedList[0].tagId }) HailData.tags.indexOfFirst { it.second == selectedList[0].tagId } else -1
-                    MaterialAlertDialogBuilder(activity).setTitle(R.string.action_tag_set).setSingleChoiceItems(
-                        HailData.tags.map { it.first }.toTypedArray(), checked
-                    ) { dialog, index ->
-                        selectedList.forEach { it.tagId = HailData.tags[index].second }
-                        HailData.saveApps()
-                        deselect()
-                        dialog.dismiss()
-                    }.setNeutralButton(R.string.action_tag_add) { _, _ ->
-                        showTagDialog(selectedList)
-                    }.setNegativeButton(android.R.string.cancel, null).show()
+                    val defaultString =
+                        HailData.workingModeText(HailData.MODE_DEFAULT)
+                    var selection =
+                        if (selectedList.all { it.workingMode == selectedList[0].workingMode })
+                            resources.getStringArray(R.array.working_mode_values)
+                                .indexOf(selectedList[0].workingMode)
+                        else -1
+                    MaterialAlertDialogBuilder(requireActivity()).setTitle(R.string.working_mode)
+                        .setSingleChoiceItems(
+                            resources.getStringArray(R.array.working_mode_entries)
+                                .mapIndexed { index, s ->
+                                    if (index == 0) defaultString
+                                    else s
+                                }.toTypedArray(), selection
+                        ) { _, index ->
+                            selection = index
+                        }.setPositiveButton(android.R.string.ok) { _, _ ->
+                            if (selection != -1) selectedList.forEach {
+                                it.workingMode =
+                                    resources.getStringArray(R.array.working_mode_values)[selection]
+                            }
+                            deselect()
+                        }.setNegativeButton(android.R.string.cancel, null).show()
                 }
 
                 3 -> {
+                    val checked =
+                        if (selectedList.all { it.tagId == selectedList[0].tagId }) HailData.tags.indexOfFirst { it.second == selectedList[0].tagId } else -1
+                    MaterialAlertDialogBuilder(activity).setTitle(R.string.action_tag_set)
+                        .setSingleChoiceItems(
+                            HailData.tags.map { it.first }.toTypedArray(), checked
+                        ) { dialog, index ->
+                            selectedList.forEach { it.tagId = HailData.tags[index].second }
+                            HailData.saveApps()
+                            deselect()
+                            dialog.dismiss()
+                        }.setNeutralButton(R.string.action_tag_add) { _, _ ->
+                            showTagDialog(selectedList)
+                        }.setNegativeButton(android.R.string.cancel, null).show()
+                }
+
+                4 -> {
                     exportToClipboard(selectedList)
                     deselect()
                 }
 
-                4 -> {
+                5 -> {
                     selectedList.forEach { removeCheckedApp(it.packageName, false) }
                     HailData.saveApps()
                     deselect()
                 }
 
-                5 -> {
+                6 -> {
                     setListFrozen(false, selectedList, false)
                     selectedList.forEach {
                         if (!AppManager.isAppFrozen(it.packageName)) removeCheckedApp(it.packageName, false)
@@ -326,8 +374,10 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener, PagerAda
         return true
     }
 
-    private fun launchApp(packageName: String) {
-        if (AppManager.isAppFrozen(packageName) && AppManager.setAppFrozen(packageName, false)) {
+    private fun launchApp(packageName: String, workingMode: String) {
+        if (AppManager.isAppFrozen(packageName) &&
+            AppManager.setAppFrozen(packageName, false, workingMode)
+        ) {
             updateCurrentList()
         }
         app.packageManager.getLaunchIntentForPackage(packageName)?.let {
