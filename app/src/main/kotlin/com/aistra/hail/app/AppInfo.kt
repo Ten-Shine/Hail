@@ -30,5 +30,7 @@ class AppInfo(
         const val STATE_NOT_FOUND = 0
         const val STATE_UNFROZEN = 1
         const val STATE_FROZEN = 2
+
+        const val PAYLOAD_SELECTED = 0
     }
 }

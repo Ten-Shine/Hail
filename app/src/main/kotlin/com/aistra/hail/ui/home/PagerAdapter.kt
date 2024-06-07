@@ -68,6 +68,29 @@ class PagerAdapter(private val selectedList: List<AppInfo>) :
         }
     }
 
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        super.onBindViewHolder(holder, position, payloads)
+        payloads.forEach {
+            if (it == AppInfo.PAYLOAD_SELECTED) {
+                val info = getItem(position)
+                holder.itemView.run {
+                    findViewById<TextView>(R.id.app_name).run {
+                        when {
+                            info.selected -> setTextColor(
+                                MaterialColors.getColor(
+                                    this, androidx.appcompat.R.attr.colorPrimary
+                                )
+                            )
+
+                            else -> setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+
+    }
+
     fun onDestroy() {
         if (loadIconJob?.isActive == true) loadIconJob?.cancel()
     }
