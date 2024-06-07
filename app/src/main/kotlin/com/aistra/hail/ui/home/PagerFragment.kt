@@ -34,6 +34,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
+import com.mupceet.dragmultiselect.DragMultiSelectHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +55,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
         get() = (parentFragment as HomeFragment).multiselect
     private val selectedList get() = (parentFragment as HomeFragment).selectedList
     private val tabs: TabLayout get() = (parentFragment as HomeFragment).binding.tabs
+    private val pager get() = (parentFragment as HomeFragment).binding.pager
     private val adapter get() = (parentFragment as HomeFragment).binding.pager.adapter as HomeAdapter
     private val tag: Pair<String, Int> get() = HailData.tags[tabs.selectedTabPosition]
     private val onBackPressedCallback = object : OnBackPressedCallback(false) {
@@ -61,6 +63,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
             deselect()
         }
     }
+    private lateinit var dragMultiSelectHelper: DragMultiSelectHelper
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -94,6 +97,49 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
             })
             applyDefaultInsetter { paddingRelative(isRtl, bottom = true) }
 
+
+
+            val dragMultiSelectHelperCallback = object : DragMultiSelectHelper.Callback() {
+                override fun onSelectChange(position: Int, isSelected: Boolean): Boolean {
+                    if (isSelected) {
+                        if (pagerAdapter.currentList[position] !in selectedList)
+                            selectedList.add(pagerAdapter.currentList[position])
+                    } else {
+                        selectedList.remove(pagerAdapter.currentList[position])
+                    }
+                    pagerAdapter.notifyItemChanged(position, 0)
+                    updateBottomSheet()
+                    updateBarTitle()
+                    return true
+                }
+
+                override fun onSelectStart(start: Int) {
+                    super.onSelectStart(start)
+                    pager.isUserInputEnabled = false
+                    BottomSheetBehavior.from(activity.bottomSheet).state =
+                        BottomSheetBehavior.STATE_COLLAPSED
+                }
+
+                override fun onSelectEnd(end: Int) {
+                    super.onSelectEnd(end)
+                    pager.isUserInputEnabled = true
+                    binding.refresh.isEnabled = true
+                    BottomSheetBehavior.from(activity.bottomSheet).state =
+                        BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
+
+            dragMultiSelectHelper = DragMultiSelectHelper(dragMultiSelectHelperCallback)
+//                .setEdgeType(DragMultiSelectHelper.EdgeType.INSIDE_EXTEND) // 设置是否允许在列表之外继续滚动，默认允许
+//                .setRelativeHotspotEdges(0.2f) // 滚动区高度为列表的 1/5
+//                .setMaximumHotspotEdges(Float.MAX_VALUE) // 滚动区高度绝对值不作限制
+//                .setRelativeVelocity(0.4f) // 最大滚动速度为每秒 100% 的列表高度
+////                .setMaximumVelocity(dp2px(1575)) // 最大滚动速度最多为每秒 1575 dp
+////                .setMinimumVelocity(dp2px(315)) // 最大滚动速度最少为每秒 315 dp
+//                .setAutoEnterSlideState(false) // 设置自动进入滑动选择模式，默认不自动进入
+//                .setAllowDragInSlideState(false) // 设置在滑动选择模式下允许长按拖动选择，默认不允许
+//                .setSlideArea(0, 0) // 滑动选择模式下指定的滑动区域 start~end
+            dragMultiSelectHelper.attachToRecyclerView(this)
         }
 
         binding.refresh.apply {
@@ -196,11 +242,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
         }
 
         if (bottomSheetBehavior.state == BottomSheetBehavior.STATE_HIDDEN) {
-            if (selectedList.size == 1) {
-                bottomSheetBehavior.state = BottomSheetBehavior.STATE_EXPANDED
-            } else {
                 bottomSheetBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
-            }
         }
     }
 
@@ -223,15 +265,13 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
         launchApp(info.packageName, info.workingMode)
     }
 
-    override fun onItemLongClick(info: AppInfo): Boolean {
+    override fun onItemLongClick(info: AppInfo, position: Int): Boolean {
         info.applicationInfo ?: return false
 
-        if (info in selectedList) selectedList.remove(info)
-        else selectedList.add(info)
-        multiselect = selectedList.isNotEmpty()
-        updateCurrentList()
-        updateBarTitle()
-        updateBottomSheet()
+        multiselect = true
+        binding.refresh.isEnabled = false
+        dragMultiSelectHelper.activeDragSelect(position)
+
         return true
     }
 
@@ -239,6 +279,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
         multiselect = false
         selectedList.clear()
         if (!update) return
+        multiselect = false
         updateCurrentList()
         updateBarTitle()
         updateBottomSheet()
@@ -249,7 +290,7 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
         val pkg = info.packageName
         val frozen = AppManager.isAppFrozen(pkg)
         resources.apply {
-            when (action) {
+            when (action) { // R.array.home_action_entries·4
                 getString(R.string.action_launch) -> launchApp(pkg, info.workingMode)
 
                 getString(R.string.action_freeze),

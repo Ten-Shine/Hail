@@ -31,7 +31,7 @@ class PagerAdapter(private val selectedList: List<AppInfo>) :
         val info = currentList[position]
         holder.itemView.run {
             setOnClickListener { onItemClickListener.onItemClick(info) }
-            setOnLongClickListener { onItemLongClickListener.onItemLongClick(info) }
+            setOnLongClickListener { onItemLongClickListener.onItemLongClick(info, position) }
             info.selected = info in selectedList
             info.state = info.getCurrentState()
             findViewById<ImageView>(R.id.app_icon).run {
@@ -112,6 +112,6 @@ class PagerAdapter(private val selectedList: List<AppInfo>) :
     }
 
     interface OnItemLongClickListener {
-        fun onItemLongClick(info: AppInfo): Boolean
+        fun onItemLongClick(info: AppInfo, position: Int): Boolean
     }
 }
