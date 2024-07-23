@@ -1,5 +1,6 @@
 package com.aistra.hail.ui.home
 
+import android.content.DialogInterface
 import android.os.Bundle
 import android.text.InputType
 import android.view.*
@@ -15,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aistra.hail.HailApp.Companion.app
 import com.aistra.hail.R
@@ -24,8 +26,10 @@ import com.aistra.hail.app.HailApi
 import com.aistra.hail.app.HailApi.addTag
 import com.aistra.hail.app.HailData
 import com.aistra.hail.databinding.DialogInputBinding
+import com.aistra.hail.databinding.DialogTabsBinding
 import com.aistra.hail.databinding.FragmentPagerBinding
 import com.aistra.hail.extensions.*
+import com.aistra.hail.ui.common.TabsAdapter
 import com.aistra.hail.ui.main.MainFragment
 import com.aistra.hail.utils.*
 import com.aistra.hail.work.HWork
@@ -518,7 +522,16 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
             ) { _, index, isChecked ->
                 checked[index] = isChecked
             }.setNeutralButton(R.string.action_tag_add) { _, _ ->
-                showAddTagDialog(appList)
+                val size = HailData.tags.size
+                showAddTagDialog(HailData.tags) {
+                    if (size != HailData.tags.size) {
+                        adapter.notifyItemInserted(adapter.itemCount - 1)
+                        if (query.isEmpty() && tabs.tabCount == 2) tabs.isVisible = true
+                        HailData.saveApps()
+                        HailData.saveTags()
+                    }
+                    showSetTagDialog(appList)
+                }
             }.setPositiveButton(android.R.string.ok) { _, _ ->
                 val newTagId = checked.toMutableList().mapIndexedNotNull { index, isChecked ->
                     if (isChecked) HailData.tags[index].second else null
@@ -537,26 +550,22 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    private fun showAddTagDialog(list: List<AppInfo>) {
+    private fun showAddTagDialog(
+        tags: MutableList<Pair<String, Int>>,
+        onDismissListener: DialogInterface.OnDismissListener? = null
+    ) {
         val binding = DialogInputBinding.inflate(layoutInflater)
         binding.inputLayout.setHint(R.string.tag)
         MaterialAlertDialogBuilder(activity).setTitle(R.string.action_tag_add)
             .setView(binding.root).setPositiveButton(android.R.string.ok) { _, _ ->
                 val tagName = binding.editText.text.toString()
                 val tagId = tagName.hashCode()
-                if (HailData.tags.any { it.first == tagName || it.second == tagId }) {
-                    showSetTagDialog(list)
+                if (tags.any { it.first == tagName || it.second == tagId }) {
                     return@setPositiveButton
                 }
-                HailData.tags.add(tagName to tagId)
-                adapter.notifyItemInserted(adapter.itemCount - 1)
-                if (query.isEmpty() && tabs.tabCount == 2) tabs.isVisible = true
-                HailData.saveApps()
-                HailData.saveTags()
-                showSetTagDialog(list)
-            }.setNegativeButton(android.R.string.cancel) { _, _ ->
-                showSetTagDialog(list)
-            }.show()
+                tags.add(tagName to tagId)
+            }.setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener(onDismissListener).show()
     }
 
     private fun showChangeTagDialog() {
@@ -675,12 +684,45 @@ class PagerFragment : MainFragment(), PagerAdapter.OnItemClickListener,
                 HUI.showToast(getString(R.string.msg_imported, size.toString()))
             }
 
+            R.id.action_tab_sort -> {
+                showTagsDialog(HailData.tags.toMutableList())
+            }
+
             R.id.action_export_current -> exportToClipboard(pagerAdapter.currentList)
             R.id.action_export_all -> exportToClipboard(HailData.checkedList)
             R.id.action_select_apps -> findNavController().navigate(R.id.nav_apps)
             R.id.action_settings -> findNavController().navigate(R.id.nav_settings)
         }
         return false
+    }
+
+    private fun showTagsDialog(tags: MutableList<Pair<String, Int>>) {
+        val binding = DialogTabsBinding.inflate(layoutInflater)
+        val tabsAdapter = TabsAdapter()
+        tabsAdapter.apply {
+            submitList(tags.toList())
+            setOnItemMoveListener { fromPosition, toPosition ->
+                tags.run {
+                    add(toPosition, removeAt(fromPosition))
+                    submitList(toList())
+                }
+            }
+        }
+        binding.recyclerView.apply {
+            layoutManager = LinearLayoutManager(activity)
+            adapter = tabsAdapter
+        }
+        MaterialAlertDialogBuilder(activity).setView(binding.root)
+            .setTitle(R.string.action_tabs_sort)
+            .setNeutralButton(R.string.action_tag_add) { _, _ ->
+                showAddTagDialog(tags) { showTagsDialog(tags) }
+            }.setPositiveButton(android.R.string.ok) { _, _ ->
+                HailData.tags.clear()
+                HailData.tags.addAll(tabsAdapter.currentList)
+                adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                HailData.saveTags()
+                updateCurrentList()
+            }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     override fun onCreateMenu(menu: Menu, inflater: MenuInflater) {

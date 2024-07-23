@@ -72,6 +72,10 @@
     </item>
     <group android:id="@+id/settings">
         <item
+            android:id="@+id/action_tab_sort"
+            android:title="@string/action_tabs_sort"
+            app:showAsAction="never" />
+        <item
             android:id="@+id/action_settings"
             android:title="@string/title_settings"
             app:showAsAction="never" />

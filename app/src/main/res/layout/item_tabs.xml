@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:orientation="horizontal">
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/tab_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+
+    <ImageView
+        android:id="@+id/drag_handle"
+        android:layout_width="@dimen/dialog_item_tab_size"
+        android:layout_height="@dimen/dialog_item_tab_size"
+        android:layout_margin="@dimen/control_margin"
+        android:contentDescription="@null"
+        android:src="@drawable/baseline_drag_handle_24" />
+</LinearLayout>

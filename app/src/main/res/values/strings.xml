@@ -149,6 +149,7 @@
     <string name="tag">Tag</string>
     <string name="freeze_system_app">Freezing or uninstalling system applications may cause the device to bootloop. Make sure you know what you are doing and backup your data in advance or use recovery that supports file management.</string>
     <string name="action_continue">Continue</string>
+    <string name="action_tabs_sort">Sort Tabs</string>
     <string name="nine_key">T9 Search</string>
     <string name="home_font_size">Home font size</string>
     <string name="action_reinstall">Reinstall</string>
