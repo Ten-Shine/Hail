@@ -84,6 +84,7 @@ object HailData {
     private const val BIOMETRIC_LOGIN = "biometric_login"
     private const val FUZZY_SEARCH = "fuzzy_search"
     private const val NINE_KEY_SEARCH = "nine_key"
+    private const val EXCLUDE_FROM_RECENTS = "exclude_from_recents"
     const val ICON_PACK = "icon_pack"
     private const val GRAYSCALE_ICON = "grayscale_icon"
     private const val COMPACT_ICON = "compact_icon"
@@ -117,6 +118,7 @@ object HailData {
 
     val fuzzySearch get() = sp.getBoolean(FUZZY_SEARCH, false)
     val nineKeySearch get() = sp.getBoolean(NINE_KEY_SEARCH, false)
+    val excludeFromRecents get() = sp.getBoolean(EXCLUDE_FROM_RECENTS, false)
 
     val iconPack get() = sp.getString(ICON_PACK, ACTION_NONE)!!
     fun setIconPack(packageName: String) = sp.edit().putString(ICON_PACK, packageName).apply()

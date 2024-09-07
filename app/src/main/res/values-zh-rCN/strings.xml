@@ -153,6 +153,7 @@
     <string name="mode_shizuku_stop">Shizuku - 强行停止</string>
     <string name="mode_privapp_stop">系统应用 - 强行停止</string>
     <string name="mode_su_stop">Root - 强行停止</string>
+    <string name="exclude_from_recents">在最近任务中隐藏</string>
     <string name="action_reinstall">重新安装</string>
     <string name="fuzzy_search">模糊搜索</string>
 </resources>

@@ -1,8 +1,11 @@
 package com.aistra.hail.ui.main
 
+import android.app.ActivityManager
+import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.widget.FrameLayout
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -38,6 +41,7 @@ class MainActivity : AppCompatActivity(), NavController.OnDestinationChangedList
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setExcludeFromRecents(HailData.excludeFromRecents)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val binding = initView()
         if (!HailData.biometricLogin || BiometricManager.from(this)
@@ -88,6 +92,16 @@ class MainActivity : AppCompatActivity(), NavController.OnDestinationChangedList
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
         menu?.let { MenuCompat.setGroupDividerEnabled(it, true) }
         return super.onCreateOptionsMenu(menu)
+    }
+
+    private fun setExcludeFromRecents(exclude: Boolean) {
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks.find {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                it.taskInfo.taskId == taskId
+            } else {
+                it.taskInfo.id == taskId
+            }
+        }?.setExcludeFromRecents(exclude)
     }
 
     fun ownerRemoveDialog() {

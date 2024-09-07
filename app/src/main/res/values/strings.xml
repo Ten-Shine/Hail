@@ -153,5 +153,6 @@
     <string name="nine_key">T9 Search</string>
     <string name="home_font_size">Home font size</string>
     <string name="action_reinstall">Reinstall</string>
+    <string name="exclude_from_recents">Exclude from recents</string>
     <string name="fuzzy_search">Fuzzy Search</string>
 </resources>
