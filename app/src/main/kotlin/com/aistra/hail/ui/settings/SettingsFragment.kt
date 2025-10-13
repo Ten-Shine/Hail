@@ -144,6 +144,16 @@ class SettingsFragment : MainFragment(), MenuProvider {
                 titleId = R.string.synthesize_adaptive_icons,
                 icon = Icons.Outlined.Layers
             )
+            preference(
+                key = "clear_icon_cache",
+                title = { Text(text = stringResource(R.string.clear_icon_cache)) },
+                icon = { Icon(imageVector = Icons.Outlined.CleaningServices, contentDescription = null) },
+                onClick = {
+                    lifecycleScope.launch {
+                        AppIconCache.clear()
+                    }
+                }
+            )
             sliderPreference(
                 key = HailData.HOME_FONT_SIZE,
                 defaultValue = 14f,

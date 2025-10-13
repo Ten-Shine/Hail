@@ -103,5 +103,6 @@ dependencies {
     implementation(libs.commons.text)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hiddenapibypass)
+    implementation(libs.disklrucache)
     compileOnly(libs.xposed)
 }

@@ -155,4 +155,5 @@
     <string name="theme_dark">深色</string>
     <string name="app_theme">应用主题</string>
     <string name="follow_system">跟随系统</string>
+    <string name="clear_icon_cache">刷新图标缓存</string>
 </resources>
